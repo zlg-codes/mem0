@@ -80,6 +80,68 @@ class TestSearchOptions:
         assert "fields" not in payload
 
 
+class TestSearchFilterScope:
+    """Top-level AND/OR --filter must not drop the entity-ID scope (issue #8117)."""
+
+    def test_top_level_and_filter_keeps_user_id(self):
+        backend = _make_backend()
+        user_filter = {"AND": [{"categories": {"in": ["work"]}}]}
+        with patch.object(backend, "_request", return_value=[]) as mock_request:
+            backend.search("invoices", user_id="alice", filters=user_filter)
+        payload = mock_request.call_args.kwargs["json"]
+        assert payload["filters"] == {"AND": [{"user_id": "alice"}, user_filter]}
+
+    def test_top_level_or_filter_keeps_user_id(self):
+        backend = _make_backend()
+        user_filter = {"OR": [{"categories": "work"}, {"categories": "personal"}]}
+        with patch.object(backend, "_request", return_value=[]) as mock_request:
+            backend.search("invoices", user_id="alice", filters=user_filter)
+        payload = mock_request.call_args.kwargs["json"]
+        assert payload["filters"] == {"AND": [{"user_id": "alice"}, user_filter]}
+
+    def test_top_level_and_filter_keeps_all_entity_ids(self):
+        backend = _make_backend()
+        user_filter = {"AND": [{"categories": {"in": ["work"]}}]}
+        with patch.object(backend, "_request", return_value=[]) as mock_request:
+            backend.search(
+                "invoices",
+                user_id="alice",
+                agent_id="bot",
+                app_id="crm",
+                run_id="r1",
+                filters=user_filter,
+            )
+        payload = mock_request.call_args.kwargs["json"]
+        assert payload["filters"] == {
+            "AND": [
+                {
+                    "AND": [
+                        {"user_id": "alice"},
+                        {"agent_id": "bot"},
+                        {"app_id": "crm"},
+                        {"run_id": "r1"},
+                    ]
+                },
+                user_filter,
+            ]
+        }
+
+    def test_top_level_filter_without_entity_ids_is_unchanged(self):
+        backend = _make_backend()
+        user_filter = {"AND": [{"categories": {"in": ["work"]}}]}
+        with patch.object(backend, "_request", return_value=[]) as mock_request:
+            backend.search("invoices", filters=user_filter)
+        payload = mock_request.call_args.kwargs["json"]
+        assert payload["filters"] == user_filter
+
+    def test_plain_dict_filter_still_merges_with_user_id(self):
+        backend = _make_backend()
+        with patch.object(backend, "_request", return_value=[]) as mock_request:
+            backend.search("invoices", user_id="alice", filters={"categories": "work"})
+        payload = mock_request.call_args.kwargs["json"]
+        assert payload["filters"] == {"AND": [{"user_id": "alice"}, {"categories": "work"}]}
+
+
 class TestListOptions:
     def test_show_expired_and_latest_only_are_top_level_not_in_filters(self):
         backend = _make_backend()

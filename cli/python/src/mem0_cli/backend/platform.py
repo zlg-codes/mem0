@@ -145,9 +145,18 @@ class PlatformBackend(Backend):
         Entity IDs are ANDed (all provided IDs must match).
         Extra filters (date ranges, categories) are also ANDed.
         """
-        # If caller passed a pre-built filter structure (e.g. --filter from CLI), use it directly
+        # If caller passed a pre-built filter structure (e.g. --filter from CLI),
+        # merge it with the entity-ID scope instead of dropping the scope.
         if extra_filters and ("AND" in extra_filters or "OR" in extra_filters):
-            return extra_filters
+            scope = self._build_filters(
+                user_id=user_id,
+                agent_id=agent_id,
+                app_id=app_id,
+                run_id=run_id,
+            )
+            if scope is None:
+                return extra_filters
+            return {"AND": [scope, extra_filters]}
 
         # Build AND conditions for entity IDs
         and_conditions: list[dict[str, Any]] = []
